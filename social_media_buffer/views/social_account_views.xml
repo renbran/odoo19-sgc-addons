@@ -20,4 +20,14 @@
             </xpath>
         </field>
     </record>
+    <record id="social_account_view_tree_inherit_buffer" model="ir.ui.view">
+        <field name="name">social.account.view.tree.inherit.buffer</field>
+        <field name="model">social.account</field>
+        <field name="inherit_id" ref="social_media_base.social_account_view_tree" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="buffer_service" optional="show" />
+            </xpath>
+        </field>
+    </record>
 </odoo>

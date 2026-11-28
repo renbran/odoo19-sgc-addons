@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<templates xml:space="preserve">
+    <t
+        t-name="social_media_buffer.SocialAccount"
+        t-inherit="social_media_base.SocialAccount"
+        t-inherit-mode="primary"
+    >
+        <xpath expr="//span[@t-esc='social_account.name']" position="before">
+            <span
+                t-if="social_account.buffer_service"
+                class="badge text-bg-secondary me-1"
+                t-esc="social_account.buffer_service"
+            />
+        </xpath>
+    </t>
+</templates>
