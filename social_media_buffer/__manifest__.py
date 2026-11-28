@@ -10,7 +10,7 @@
     "license": "AGPL-3",
     "author": "Park Group, Odoo Community Association (OCA)",
     "website": "https://github.com/OCA/social",
-    "depends": ["social_media_base"],
+    "depends": ["social_media_base", "social_media_sync"],
     "external_dependencies": {"python": ["requests"]},
     "uninstall_hook": "uninstall_hook",
     "data": [

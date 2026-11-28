@@ -48,6 +48,12 @@ class SocialAccount(models.Model):
             return super(SocialAccount, remaining).validate_access_token()
         return True
 
+    def _detects_pending_posts(self):
+        """Buffer publishing is live; history import is a later phase."""
+        if self.media_type == "buffer":
+            return True
+        return super()._detects_pending_posts()
+
     def _buffer_create_post(self, message, due_at=None):
         """Create a Buffer post and return its ID and public URL, if known."""
         self.ensure_one()
