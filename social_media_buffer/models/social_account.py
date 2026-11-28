@@ -70,7 +70,7 @@ class SocialAccount(models.Model):
             "text": message or "",
             "channelId": self.buffer_channel_id,
             "schedulingType": "automatic",
-            "mode": "customScheduled" if due_at else "addToQueue",
+            "mode": "customScheduled" if due_at else "shareNow",
         }
         if due_at:
             due_date = fields.Datetime.to_datetime(due_at)
