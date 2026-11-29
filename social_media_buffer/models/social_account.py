@@ -38,7 +38,8 @@ query BufferRecentPosts {
     filter: {
       channelIds: [%(channel_id)s],
       createdAt: { start: %(start)s }
-    }
+    },
+    sort: [{ field: createdAt, direction: asc }]
   }) {
     edges {
       node {

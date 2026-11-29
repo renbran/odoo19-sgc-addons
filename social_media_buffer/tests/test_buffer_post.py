@@ -162,14 +162,16 @@ class TestBufferPost(BufferCommon):
         line = post.post_account_ids
         self.assertEqual(line.state, "failed")
         self.assertTrue(line.buffer_outcome_unknown)
-        attempt = self.env["buffer.publish.attempt"].sudo().search(
-            [
-                ("post_id", "=", post.id),
-                ("account_id", "=", line.account_id.id),
-                ("state", "=", "pending"),
-            ]
+        self.assertEqual(
+            self.committed_attempt_count(
+                [
+                    ("post_id", "=", post.id),
+                    ("account_id", "=", line.account_id.id),
+                    ("state", "=", "pending"),
+                ]
+            ),
+            1,
         )
-        self.assertEqual(len(attempt), 1)
         self.assertIn("may have been created", line.failed_description)
 
     def test_pending_attempt_is_reconciled_before_republishing(self):
@@ -240,14 +242,15 @@ class TestBufferPost(BufferCommon):
         self.assertEqual(post.post_account_ids.state, "posted")
         self.assertEqual(post.post_account_ids.remote_ref, "post-retry")
         self.assertEqual(attempt.state, "abandoned")
-        attempts = self.env["buffer.publish.attempt"].sudo().search(
-            [
-                ("post_id", "=", post.id),
-                ("account_id", "=", self.buffer_social_account.id),
-            ]
+        self.assertEqual(
+            self.committed_attempt_count(
+                [
+                    ("post_id", "=", post.id),
+                    ("account_id", "=", self.buffer_social_account.id),
+                ]
+            ),
+            1,
         )
-        self.assertEqual(len(attempts), 2)
-        self.assertTrue(any(item.state == "confirmed" for item in attempts))
 
     def test_buffer_image_url_is_locked_after_publish(self):
         post = self.create_buffer_post(

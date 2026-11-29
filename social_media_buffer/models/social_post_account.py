@@ -75,6 +75,7 @@ class SocialPostAccount(models.Model):
         status = node.get("status") or False
         error = self.account_id._buffer_error_message(node.get("error"))
         if status == "error":
+            self.write({"remote_ref": str(node["id"])})
             self._register_publish_refused(
                 error
                 or self.env._(
@@ -106,6 +107,15 @@ class SocialPostAccount(models.Model):
             for post_account in post_accounts:
                 with post_account._publish_guard():
                     post_account._check_publishable()
+                    if post_account.remote_ref:
+                        raise UserError(
+                            self.env._(
+                                "Buffer already holds this publication "
+                                "(%(ref)s). Delete it on Buffer before "
+                                "retrying.",
+                                ref=post_account.remote_ref,
+                            )
+                        )
                     if videos or (images and not image_url):
                         raise UserError(
                             self.env._(
@@ -164,6 +174,7 @@ class SocialPostAccount(models.Model):
                         continue
                     if remote_ref:
                         if status == "error":
+                            post_account.write({"remote_ref": remote_ref})
                             post_account._register_publish_refused(
                                 error
                                 or self.env._(

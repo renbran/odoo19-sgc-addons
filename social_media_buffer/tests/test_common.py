@@ -46,6 +46,18 @@ class BufferCommon(TestSocialMediaBaseCommon):
             env["buffer.publish.attempt"].sudo().search([]).unlink()
             cr.commit()
 
+    def committed_attempt_count(self, domain):
+        """Count attempt markers visible to a fresh cursor.
+
+        The publishing code commits its attempt marker on its own cursor
+        before calling Buffer. The test transaction is isolated from that
+        commit, exactly like a later cron run would be, so the count has to
+        be read on another cursor.
+        """
+        with self.env.registry.cursor() as cr:
+            env = api.Environment(cr, self.env.uid, {})
+            return env["buffer.publish.attempt"].sudo().search_count(domain)
+
     def setUp(self):
         super().setUp()
         self._clear_attempts()
