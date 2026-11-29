@@ -3,6 +3,8 @@
 
 from unittest.mock import MagicMock, patch
 
+from odoo import api
+
 from odoo.addons.social_media_base.tests.test_social_common import (
     TestSocialMediaBaseCommon,
 )
@@ -37,8 +39,17 @@ class BufferCommon(TestSocialMediaBaseCommon):
             }
         )
 
+    def _clear_attempts(self):
+        """Remove attempt markers committed on their own cursor."""
+        with self.env.registry.cursor() as cr:
+            env = api.Environment(cr, self.env.uid, {})
+            env["buffer.publish.attempt"].sudo().search([]).unlink()
+            cr.commit()
+
     def setUp(self):
         super().setUp()
+        self._clear_attempts()
+        self.addCleanup(self._clear_attempts)
         request_patcher = patch(PATCH_BUFFER_REQUEST)
         self.mock_buffer_request = request_patcher.start()
         self.mock_buffer_request.side_effect = AssertionError(

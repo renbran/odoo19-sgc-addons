@@ -4,7 +4,7 @@
 {
     "name": "Social Media Buffer",
     "summary": "Publish and schedule social posts through Buffer",
-    "version": "19.0.1.2.0",
+    "version": "19.0.1.3.0",
     "category": "Social Network",
     "development_status": "Beta",
     "license": "AGPL-3",

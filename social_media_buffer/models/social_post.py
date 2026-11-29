@@ -12,3 +12,7 @@ class SocialPost(models.Model):
         help="Public, permanent image URL sent to Buffer as the post asset. "
         "Use a Cloudinary secure URL, not a signed or expiring link.",
     )
+
+    def _get_locked_content_fields(self):
+        """Freeze the Buffer image once the post reached a social media."""
+        return super()._get_locked_content_fields() + ("buffer_image_url",)

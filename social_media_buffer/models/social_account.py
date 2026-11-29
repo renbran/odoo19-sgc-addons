@@ -1,7 +1,8 @@
 # Copyright 2026 Park Group
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
-from datetime import timezone
+import json
+from datetime import timedelta, timezone
 
 from odoo import fields, models
 from odoo.exceptions import UserError
@@ -15,10 +16,46 @@ mutation BufferCreatePost($input: CreatePostInput!) {
       post {
         id
         externalLink
+        status
+        sentAt
+        error {
+          message
+          rawError
+        }
       }
     }
     ... on MutationError {
       message
+    }
+  }
+}
+"""
+
+_BUFFER_RECENT_POSTS_QUERY = """
+query BufferRecentPosts {
+  posts(first: 20, input: {
+    organizationId: %(organization_id)s,
+    filter: {
+      channelIds: [%(channel_id)s],
+      createdAt: { start: %(start)s }
+    }
+  }) {
+    edges {
+      node {
+        id
+        text
+        createdAt
+        status
+        externalLink
+        error {
+          message
+          rawError
+        }
+        assets {
+          source
+          mimeType
+        }
+      }
     }
   }
 }
@@ -55,7 +92,14 @@ class SocialAccount(models.Model):
         return super()._detects_pending_posts()
 
     def _buffer_create_post(self, message, due_at=None, image_url=None):
-        """Create a Buffer post and return its ID and public URL, if known."""
+        """Create a Buffer post.
+
+        :return: ``(remote_ref, public_url, status, error_message)``. The
+            status and the error are what Buffer reported for the new post,
+            so the caller can tell a post that Buffer accepted from one it
+            accepted and then failed to deliver.
+        :rtype: tuple
+        """
         self.ensure_one()
         if self.media_type != "buffer":
             raise UserError(self.env._("This account is not a Buffer channel."))
@@ -97,5 +141,94 @@ class SocialAccount(models.Model):
             )
         post_id = post.get("id")
         if not post_id:
-            return False, False
-        return str(post_id), post.get("externalLink") or False
+            return False, False, False, False
+        return (
+            str(post_id),
+            post.get("externalLink") or False,
+            post.get("status") or False,
+            self._buffer_error_message(post.get("error")),
+        )
+
+    def _buffer_error_message(self, error):
+        """Flatten the ``PostPublishingError`` payload into plain text."""
+        if not error:
+            return False
+        if not isinstance(error, dict):
+            return str(error)
+        return " ".join(
+            value for value in (error.get("message"), error.get("rawError")) if value
+        ) or False
+
+    def _buffer_find_recent_post(self, attempt, line_id=None):
+        """Find the Buffer post a pending attempt may have created.
+
+        Buffer has no idempotency key, so after an ambiguous answer the only
+        safe retry is to look for the post first. The search is narrowed to
+        the attempt's channel and a short window around its creation time,
+        then matched on the message or on the Cloudinary image URL.
+
+        :param attempt: a ``buffer.publish.attempt`` record.
+        :param int line_id: publication line to ignore when checking whether
+            a remote reference is already used by another line.
+        :return: the matching Buffer post node, or ``False``.
+        :rtype: dict | bool
+        """
+        self.ensure_one()
+        organization_id = self.buffer_account_id.organization_id
+        if not organization_id or not self.buffer_channel_id:
+            raise UserError(
+                self.env._(
+                    "The Buffer organization and channel IDs are required to "
+                    "reconcile a publishing attempt."
+                )
+            )
+        if not attempt.attempted_at:
+            raise UserError(
+                self.env._(
+                    "The publishing attempt has no timestamp, so its Buffer "
+                    "post cannot be looked up safely."
+                )
+            )
+        start = attempt.attempted_at - timedelta(minutes=2)
+        start_iso = fields.Datetime.to_string(start).replace(" ", "T") + "Z"
+        query = _BUFFER_RECENT_POSTS_QUERY % {
+            "organization_id": json.dumps(organization_id),
+            "channel_id": json.dumps(self.buffer_channel_id),
+            "start": json.dumps(start_iso),
+        }
+        data = self.buffer_account_id._buffer_graphql(query)
+        edges = (data.get("posts") or {}).get("edges") or []
+        candidates = []
+        for edge in edges:
+            node = edge.get("node") or {}
+            remote_ref = node.get("id")
+            if not remote_ref or not self._buffer_node_matches_attempt(
+                node, attempt
+            ):
+                continue
+            domain = [("remote_ref", "=", str(remote_ref))]
+            if line_id:
+                domain.append(("id", "!=", line_id))
+            if self.env["social.post.account"].sudo().search(domain, limit=1):
+                continue
+            candidates.append(node)
+        if not candidates:
+            return False
+        candidates.sort(key=lambda node: node.get("createdAt") or "")
+        return candidates[0]
+
+    def _buffer_node_matches_attempt(self, node, attempt):
+        """Whether a Buffer post is the one the pending attempt created."""
+        message = " ".join((attempt.message or "").split())
+        node_text = " ".join((node.get("text") or "").split())
+        if message and node_text and (
+            node_text == message or node_text[:120] == message[:120]
+        ):
+            return True
+        image_url = (attempt.image_url or "").strip()
+        if image_url:
+            return any(
+                (asset.get("source") or "").strip() == image_url
+                for asset in node.get("assets") or []
+            )
+        return False

@@ -6,6 +6,8 @@ import requests
 from odoo import fields, models
 from odoo.exceptions import UserError
 
+from ..exceptions import BufferAmbiguousError
+
 _BUFFER_API_URL = "https://api.buffer.com"
 _BUFFER_ORGANIZATIONS_QUERY = """
 query BufferOrganizations {
@@ -80,8 +82,12 @@ class BufferAccount(models.Model):
                 timeout=30,
             )
         except requests.exceptions.RequestException as error:
-            raise UserError(
-                self.env._("Could not connect to Buffer: %(error)s", error=error)
+            raise BufferAmbiguousError(
+                self.env._(
+                    "Buffer did not answer the request, so the post may have "
+                    "been created. Check Buffer before retrying: %(error)s",
+                    error=error,
+                )
             ) from error
         if response.status_code == 429:
             retry_after = response.headers.get("Retry-After")
@@ -98,6 +104,14 @@ class BufferAccount(models.Model):
                     "retry later."
                 )
             )
+        if response.status_code in (408,) or response.status_code >= 500:
+            raise BufferAmbiguousError(
+                self.env._(
+                    "Buffer failed with HTTP status %(status)s, so the post "
+                    "may have been created. Check Buffer before retrying.",
+                    status=response.status_code,
+                )
+            )
         if response.status_code != 200:
             raise UserError(
                 self.env._(
@@ -108,11 +122,19 @@ class BufferAccount(models.Model):
         try:
             payload = response.json()
         except ValueError as error:
-            raise UserError(
-                self.env._("Buffer returned an invalid JSON response.")
+            raise BufferAmbiguousError(
+                self.env._(
+                    "Buffer returned an unreadable response, so the post may "
+                    "have been created. Check Buffer before retrying."
+                )
             ) from error
         if not isinstance(payload, dict):
-            raise UserError(self.env._("Buffer returned an unexpected response."))
+            raise BufferAmbiguousError(
+                self.env._(
+                    "Buffer returned an unexpected response, so the post may "
+                    "have been created. Check Buffer before retrying."
+                )
+            )
         if payload.get("errors"):
             raise UserError(
                 self.env._(
@@ -122,7 +144,12 @@ class BufferAccount(models.Model):
             )
         data = payload.get("data")
         if not isinstance(data, dict):
-            raise UserError(self.env._("Buffer returned no GraphQL data."))
+            raise BufferAmbiguousError(
+                self.env._(
+                    "Buffer returned no GraphQL data, so the post may have "
+                    "been created. Check Buffer before retrying."
+                )
+            )
         return data
 
     def _buffer_graphql_error_message(self, errors):

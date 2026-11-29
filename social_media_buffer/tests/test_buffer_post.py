@@ -2,8 +2,12 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 from datetime import timedelta, timezone
+from unittest.mock import patch
+
+import requests
 
 from odoo import fields
+from odoo.exceptions import UserError
 from odoo.fields import Command
 from odoo.tests.common import tagged
 from odoo.tools import mute_logger
@@ -151,3 +155,113 @@ class TestBufferPost(BufferCommon):
         self.assertEqual(post_input["mode"], "shareNow")
         self.assertNotIn("dueAt", post_input)
         self.assertEqual(post.post_account_ids.state, "posted")
+    def test_ambiguous_failure_keeps_a_pending_attempt(self):
+        post = self.create_buffer_post()
+        self.mock_buffer_request.side_effect = requests.exceptions.Timeout("timed out")
+        post._action_create_post_account()
+        line = post.post_account_ids
+        self.assertEqual(line.state, "failed")
+        self.assertTrue(line.buffer_outcome_unknown)
+        attempt = self.env["buffer.publish.attempt"].sudo().search(
+            [
+                ("post_id", "=", post.id),
+                ("account_id", "=", line.account_id.id),
+                ("state", "=", "pending"),
+            ]
+        )
+        self.assertEqual(len(attempt), 1)
+        self.assertIn("may have been created", line.failed_description)
+
+    def test_pending_attempt_is_reconciled_before_republishing(self):
+        post = self.create_buffer_post(
+            buffer_image_url="https://res.cloudinary.com/demo/image/upload/sample.jpg"
+        )
+        attempt = self.env["buffer.publish.attempt"].sudo().create(
+            {
+                "post_id": post.id,
+                "account_id": self.buffer_social_account.id,
+                "channel_id": self.buffer_social_account.buffer_channel_id,
+                "message": post.message,
+                "image_url": post.buffer_image_url,
+            }
+        )
+        remote = {
+            "id": "post-recovered",
+            "status": "sent",
+            "externalLink": "https://social.example/recovered",
+            "assets": [{"source": post.buffer_image_url}],
+        }
+        with patch.object(
+            type(self.buffer_social_account),
+            "_buffer_find_recent_post",
+            return_value=remote,
+        ):
+            post._action_create_post_account()
+        self.mock_buffer_request.assert_not_called()
+        self.assertEqual(post.state, "published")
+        self.assertEqual(post.post_account_ids.state, "posted")
+        self.assertEqual(post.post_account_ids.remote_ref, "post-recovered")
+        self.assertEqual(post.post_account_ids.buffer_status, "sent")
+        self.assertEqual(attempt.state, "confirmed")
+
+    def test_pending_attempt_without_remote_post_is_retried(self):
+        post = self.create_buffer_post(
+            buffer_image_url="https://res.cloudinary.com/demo/image/upload/sample.jpg"
+        )
+        attempt = self.env["buffer.publish.attempt"].sudo().create(
+            {
+                "post_id": post.id,
+                "account_id": self.buffer_social_account.id,
+                "channel_id": self.buffer_social_account.buffer_channel_id,
+                "message": post.message,
+                "image_url": post.buffer_image_url,
+            }
+        )
+        self.answer_buffer(
+            {
+                "data": {
+                    "createPost": {
+                        "post": {
+                            "id": "post-retry",
+                            "status": "sent",
+                            "externalLink": "https://social.example/retry",
+                        }
+                    }
+                }
+            }
+        )
+        with patch.object(
+            type(self.buffer_social_account),
+            "_buffer_find_recent_post",
+            return_value=False,
+        ):
+            post._action_create_post_account()
+        self.assertEqual(self.mock_buffer_request.call_count, 1)
+        self.assertEqual(post.post_account_ids.state, "posted")
+        self.assertEqual(post.post_account_ids.remote_ref, "post-retry")
+        self.assertEqual(attempt.state, "abandoned")
+        attempts = self.env["buffer.publish.attempt"].sudo().search(
+            [
+                ("post_id", "=", post.id),
+                ("account_id", "=", self.buffer_social_account.id),
+            ]
+        )
+        self.assertEqual(len(attempts), 2)
+        self.assertTrue(any(item.state == "confirmed" for item in attempts))
+
+    def test_buffer_image_url_is_locked_after_publish(self):
+        post = self.create_buffer_post(
+            buffer_image_url="https://res.cloudinary.com/demo/image/upload/sample.jpg"
+        )
+        self.answer_buffer(
+            {
+                "data": {
+                    "createPost": {
+                        "post": {"id": "post-locked", "status": "sent"}
+                    }
+                }
+            }
+        )
+        post._action_create_post_account()
+        with self.assertRaises(UserError):
+            post.write({"buffer_image_url": "https://example.com/other.jpg"})

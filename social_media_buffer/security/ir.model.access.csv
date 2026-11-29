@@ -1,3 +1,4 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_buffer_account_user,buffer.account user,model_buffer_account,social_media_base.group_social_media_user,1,0,0,0
 access_buffer_account_manager,buffer.account manager,model_buffer_account,social_media_base.group_social_media_manager,1,1,1,1
+access_buffer_publish_attempt_manager,buffer.publish.attempt manager,model_buffer_publish_attempt,social_media_base.group_social_media_manager,1,1,1,1

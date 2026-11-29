@@ -7,7 +7,10 @@ Connections** and creates a connection:
 - enter a recognizable name and the Buffer API key;
 - optionally enter a Buffer organization ID to import only that organization;
 - leave the organization ID empty to import every organization available to the
-  key.
+  key;
+- enable **Publish immediately from Odoo** when the Buffer organization is at
+  its scheduled-post limit. Odoo keeps the schedule and sends `shareNow` when
+  the post is due, so the limit does not block the post.
 
 Save the connection and press **Import Channels**. The operation can be repeated
 safely: existing channels are updated by their Buffer channel ID rather than
