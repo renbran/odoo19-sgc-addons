@@ -17,8 +17,10 @@
         "security/ir.model.access.csv",
         "data/social_media_data.xml",
         "views/buffer_account_views.xml",
-        "views/social_account_views.xml",\n        "views/social_post_views.xml",
+        "views/social_account_views.xml",
+        "views/social_post_views.xml",
     ],
     "installable": True,
 }
+
 
