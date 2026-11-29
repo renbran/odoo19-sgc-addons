@@ -2,6 +2,7 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 import logging
+import uuid
 
 import psycopg2
 
@@ -46,20 +47,61 @@ class SocialPostAccount(models.Model):
         help="When the ambiguous Buffer call was made.",
     )
 
-    def _buffer_record_attempt(
-        self, post_id, account_id, channel_id, message, image_url
+    def _buffer_claim_attempt(
+        self,
+        post_id,
+        account_id,
+        channel_id,
+        message,
+        image_url,
+        pending=None,
     ):
-        """Commit a durable attempt marker before the external call.
+        """Atomically claim the attempt marker before calling Buffer.
 
-        The partial unique index on pending attempts makes this the atomic
-        claim: a second publisher racing for the same post and account waits
-        for the first marker to commit and then fails here, before it can
-        call Buffer. The loser leaves the publication to the next cron run,
-        which reconciles the winner's post instead of creating a duplicate.
+        A new marker is inserted with the partial unique index as the claim:
+        two publishers that both see no pending attempt cannot both insert
+        one. A marker left pending by an ambiguous call is claimed in place
+        with a conditional update, so the retry cannot race another publisher
+        either. An ambiguous claim expires after five minutes so the next
+        cron run can reconcile it.
         """
-        try:
-            with self.pool.cursor() as cr:
-                env = api.Environment(cr, self.env.uid, self.env.context)
+        token = uuid.uuid4().hex
+        with self.pool.cursor() as cr:
+            env = api.Environment(cr, self.env.uid, self.env.context)
+            if pending:
+                cr.execute(
+                    """
+                    UPDATE buffer_publish_attempt
+                    SET claim_token = %s,
+                        attempted_at = (NOW() AT TIME ZONE 'UTC'),
+                        message = %s,
+                        image_url = %s
+                    WHERE id = %s
+                      AND state = 'pending'
+                      AND (
+                          claim_token IS NULL
+                          OR claim_token = ''
+                          OR attempted_at < (
+                              (NOW() AT TIME ZONE 'UTC')
+                              - INTERVAL '5 minutes'
+                          )
+                      )
+                    """,
+                    (token, message or "", image_url or None, pending.id),
+                )
+                if cr.rowcount != 1:
+                    cr.rollback()
+                    raise UserError(
+                        self.env._(
+                            "Another Buffer publishing attempt is already "
+                            "being handled for this post and account. Wait "
+                            "for it to finish, or check Buffer before "
+                            "retrying."
+                        )
+                    )
+                cr.commit()
+                return pending.id, token
+            try:
                 attempt = env["buffer.publish.attempt"].sudo().create(
                     {
                         "post_id": post_id,
@@ -67,18 +109,20 @@ class SocialPostAccount(models.Model):
                         "channel_id": channel_id,
                         "message": message or "",
                         "image_url": image_url or False,
+                        "claim_token": token,
                     }
                 )
                 cr.commit()
-        except psycopg2.errors.UniqueViolation as error:
-            raise UserError(
-                self.env._(
-                    "Another Buffer publishing attempt is already pending for "
-                    "this post and account. The next cron run reconciles it "
-                    "instead of publishing a duplicate."
-                )
-            ) from error
-        return attempt.id
+            except psycopg2.errors.UniqueViolation as error:
+                cr.rollback()
+                raise UserError(
+                    self.env._(
+                        "Another Buffer publishing attempt is already pending "
+                        "for this post and account. The next cron run "
+                        "reconciles it instead of publishing a duplicate."
+                    )
+                ) from error
+        return attempt.id, token
 
     def _buffer_pending_attempt(self, post_id, account_id):
         """Return the last attempt that has not been reconciled yet."""
@@ -92,7 +136,7 @@ class SocialPostAccount(models.Model):
             limit=1,
         )
 
-    def _buffer_finish_attempt(self, attempt_id, state):
+    def _buffer_finish_attempt(self, attempt_id, state, claim_token):
         """Close the attempt marker only once the main transaction commits.
 
         The marker was written on its own cursor so it survives a crash. A
@@ -109,11 +153,18 @@ class SocialPostAccount(models.Model):
             try:
                 with registry.cursor() as cr:
                     env = api.Environment(cr, uid, {})
-                    attempt = env["buffer.publish.attempt"].sudo().browse(
-                        attempt_id
+                    domain = [("id", "=", attempt_id)]
+                    if claim_token:
+                        domain.append(("claim_token", "=", claim_token))
+                    else:
+                        domain.append(("claim_token", "=", False))
+                    attempt = (
+                        env["buffer.publish.attempt"]
+                        .sudo()
+                        .search(domain, limit=1)
                     )
-                    if attempt.exists():
-                        attempt.write({"state": state})
+                    if attempt:
+                        attempt.write({"state": state, "claim_token": False})
                     cr.commit()
             except Exception:  # noqa: BLE001 - must not break the commit path
                 _logger.exception(
@@ -257,11 +308,13 @@ class SocialPostAccount(models.Model):
                         )
                         if remote:
                             post_account._buffer_register_recovered(remote)
-                            pending.write({"state": "confirmed"})
+                            pending.write(
+                                {"state": "confirmed", "claim_token": False}
+                            )
                             continue
                         # Buffer has no post matching the attempt: the write
-                        # never landed, so the retry below is safe.
-                        pending.write({"state": "abandoned"})
+                        # never landed, so the retry below is safe. The
+                        # attempt is claimed in place before the call.
                         post_account.write(
                             {
                                 "buffer_outcome_unknown": False,
@@ -276,12 +329,13 @@ class SocialPostAccount(models.Model):
                                 "post again."
                             )
                         )
-                    attempt_id = post_account._buffer_record_attempt(
+                    attempt_id, claim_token = post_account._buffer_claim_attempt(
                         post_id.id,
                         post_account.account_id.id,
                         post_account.account_id.buffer_channel_id,
                         post_account.message,
                         image_url or False,
+                        pending=pending or None,
                     )
                     try:
                         remote_ref, post_url, status, error, sent_at = (
@@ -294,7 +348,9 @@ class SocialPostAccount(models.Model):
                         )
                     except BufferMutationError as error:
                         post_account._register_publish_refused(str(error))
-                        post_account._buffer_finish_attempt(attempt_id, "abandoned")
+                        post_account._buffer_finish_attempt(
+                            attempt_id, "abandoned", claim_token
+                        )
                         continue
                     if status == "error":
                         post_account.write({"remote_ref": remote_ref})
@@ -321,7 +377,9 @@ class SocialPostAccount(models.Model):
                             ),
                         }
                     )
-                    post_account._buffer_finish_attempt(attempt_id, "confirmed")
+                    post_account._buffer_finish_attempt(
+                        attempt_id, "confirmed", claim_token
+                    )
         return res
 
     def _register_publish_refused(self, message):

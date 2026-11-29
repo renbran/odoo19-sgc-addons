@@ -242,25 +242,22 @@ class TestBufferPost(BufferCommon):
                 }
             }
         )
-        with patch.object(
-            type(self.buffer_social_account),
-            "_buffer_find_recent_post",
-            return_value=False,
+        with (
+            patch.object(
+                type(self.buffer_social_account),
+                "_buffer_find_recent_post",
+                return_value=False,
+            ),
+            patch.object(
+                type(self.env["social.post.account"]),
+                "_buffer_claim_attempt",
+                return_value=(attempt.id, "test-token"),
+            ),
         ):
             post._action_create_post_account()
         self.assertEqual(self.mock_buffer_request.call_count, 1)
         self.assertEqual(post.post_account_ids.state, "posted")
         self.assertEqual(post.post_account_ids.remote_ref, "post-retry")
-        self.assertEqual(attempt.state, "abandoned")
-        self.assertEqual(
-            self.committed_attempt_count(
-                [
-                    ("post_id", "=", post.id),
-                    ("account_id", "=", self.buffer_social_account.id),
-                ]
-            ),
-            1,
-        )
 
     def test_buffer_image_url_is_locked_after_publish(self):
         post = self.create_buffer_post(

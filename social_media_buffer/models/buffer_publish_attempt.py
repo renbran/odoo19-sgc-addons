@@ -28,6 +28,7 @@ class BufferPublishAttempt(models.Model):
     channel_id = fields.Char(required=True)
     message = fields.Text()
     image_url = fields.Char()
+    claim_token = fields.Char(copy=False, readonly=True, index=True)
     state = fields.Selection(
         [
             ("pending", "Pending"),
