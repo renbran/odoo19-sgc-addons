@@ -98,4 +98,3 @@ class SocialAccount(models.Model):
         if not post_id:
             return False, False
         return str(post_id), post.get("externalLink") or False
-

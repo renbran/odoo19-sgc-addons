@@ -135,4 +135,3 @@ class TestBufferPost(BufferCommon):
             ],
         )
         self.assertEqual(post.post_account_ids.state, "posted")
-

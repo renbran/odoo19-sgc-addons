@@ -51,4 +51,3 @@ class SocialPostAccount(models.Model):
                             )
                         )
         return res
-

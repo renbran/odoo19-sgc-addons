@@ -22,5 +22,3 @@
     ],
     "installable": True,
 }
-
-
