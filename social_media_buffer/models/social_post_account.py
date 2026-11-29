@@ -2,7 +2,8 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 import logging
-from datetime import datetime, timezone
+
+import psycopg2
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
@@ -48,19 +49,35 @@ class SocialPostAccount(models.Model):
     def _buffer_record_attempt(
         self, post_id, account_id, channel_id, message, image_url
     ):
-        """Commit a durable attempt marker before the external call."""
-        with self.pool.cursor() as cr:
-            env = api.Environment(cr, self.env.uid, self.env.context)
-            attempt = env["buffer.publish.attempt"].sudo().create(
-                {
-                    "post_id": post_id,
-                    "account_id": account_id,
-                    "channel_id": channel_id,
-                    "message": message or "",
-                    "image_url": image_url or False,
-                }
-            )
-            cr.commit()
+        """Commit a durable attempt marker before the external call.
+
+        The partial unique index on pending attempts makes this the atomic
+        claim: a second publisher racing for the same post and account waits
+        for the first marker to commit and then fails here, before it can
+        call Buffer. The loser leaves the publication to the next cron run,
+        which reconciles the winner's post instead of creating a duplicate.
+        """
+        try:
+            with self.pool.cursor() as cr:
+                env = api.Environment(cr, self.env.uid, self.env.context)
+                attempt = env["buffer.publish.attempt"].sudo().create(
+                    {
+                        "post_id": post_id,
+                        "account_id": account_id,
+                        "channel_id": channel_id,
+                        "message": message or "",
+                        "image_url": image_url or False,
+                    }
+                )
+                cr.commit()
+        except psycopg2.errors.UniqueViolation as error:
+            raise UserError(
+                self.env._(
+                    "Another Buffer publishing attempt is already pending for "
+                    "this post and account. The next cron run reconciles it "
+                    "instead of publishing a duplicate."
+                )
+            ) from error
         return attempt.id
 
     def _buffer_pending_attempt(self, post_id, account_id):
@@ -112,6 +129,7 @@ class SocialPostAccount(models.Model):
         self.ensure_one()
         status = node.get("status") or False
         error = self.account_id._buffer_error_message(node.get("error"))
+        sent_at = self.account_id._buffer_parse_datetime(node.get("sentAt"))
         if status == "error":
             self.write({"remote_ref": str(node["id"])})
             self._register_publish_refused(
@@ -131,6 +149,7 @@ class SocialPostAccount(models.Model):
             {
                 "buffer_status": status or False,
                 "buffer_error": error or False,
+                "buffer_sent_at": sent_at or False,
                 "buffer_outcome_unknown": False,
                 "buffer_attempted_at": False,
             }
@@ -147,38 +166,41 @@ class SocialPostAccount(models.Model):
         on it, instead of leaving a green publication that never went out.
         """
         for line in self.filtered("remote_ref"):
-            if line.buffer_status == "sent":
+            if line.buffer_status == "sent" and line.buffer_sent_at:
                 continue
-            node = line.account_id._buffer_get_post(line.remote_ref)
-            if not node:
-                continue
-            status = node.get("status") or False
-            error = line.account_id._buffer_error_message(node.get("error"))
-            values = {
-                "buffer_status": status or False,
-                "buffer_error": error or False,
-            }
-            sent_at = node.get("sentAt")
-            if sent_at:
-                sent_date = datetime.fromisoformat(sent_at.replace("Z", "+00:00"))
+            try:
+                node = line.account_id._buffer_get_post(line.remote_ref)
+                if not node:
+                    continue
+                status = node.get("status") or False
+                error = line.account_id._buffer_error_message(node.get("error"))
+                values = {
+                    "buffer_status": status or False,
+                    "buffer_error": error or False,
+                }
+                sent_date = line.account_id._buffer_parse_datetime(
+                    node.get("sentAt")
+                )
                 if sent_date:
-                    if sent_date.tzinfo:
-                        sent_date = sent_date.astimezone(timezone.utc).replace(
-                            tzinfo=None
-                        )
                     values["buffer_sent_at"] = sent_date
-            line.write(values)
-            if status == "error" and line.state == "posted":
-                line.write(
-                    {
-                        "state": "failed",
-                        "failed_description": plaintext2html(
-                            error
-                            or self.env._(
-                                "Buffer reported a delivery error for this post."
-                            )
-                        ),
-                    }
+                line.write(values)
+                if status == "error" and line.state == "posted":
+                    line.write(
+                        {
+                            "state": "failed",
+                            "failed_description": plaintext2html(
+                                error
+                                or self.env._(
+                                    "Buffer reported a delivery error for this "
+                                    "post."
+                                )
+                            ),
+                        }
+                    )
+            except Exception:  # noqa: BLE001 - one line must not stop the rest
+                _logger.exception(
+                    "Could not refresh the Buffer status of publication %s",
+                    line.id,
                 )
 
     @api.model
@@ -187,12 +209,18 @@ class SocialPostAccount(models.Model):
             [
                 ("remote_ref", "!=", False),
                 ("state", "in", ("posted", "failed")),
+                ("account_id.buffer_account_id", "!=", False),
+                "|",
+                "|",
+                ("buffer_status", "=", False),
+                ("buffer_status", "in", ("sending", "scheduled")),
+                "&",
+                ("buffer_status", "=", "sent"),
+                ("buffer_sent_at", "=", False),
             ],
             limit=200,
         )
-        lines.filtered(
-            lambda line: line.buffer_status not in ("sent", "error")
-        )._buffer_refresh_status()
+        lines._buffer_refresh_status()
 
     def _action_post(self, post_id):
         res = super()._action_post(post_id)
@@ -256,7 +284,7 @@ class SocialPostAccount(models.Model):
                         image_url or False,
                     )
                     try:
-                        remote_ref, post_url, status, error = (
+                        remote_ref, post_url, status, error, sent_at = (
                             post_account._publish_attempt(
                                 post_account.account_id._buffer_create_post,
                                 message=post_account.message,
@@ -268,35 +296,32 @@ class SocialPostAccount(models.Model):
                         post_account._register_publish_refused(str(error))
                         post_account._buffer_finish_attempt(attempt_id, "abandoned")
                         continue
-                    if remote_ref:
-                        if status == "error":
-                            post_account.write({"remote_ref": remote_ref})
-                            post_account._register_publish_refused(
-                                error
-                                or self.env._(
-                                    "Buffer accepted the post but reported a "
-                                    "delivery error."
-                                )
-                            )
-                        else:
-                            post_account._register_publish_success(
-                                remote_ref, post_url, {}, False
-                            )
-                        post_account.write(
-                            {
-                                "buffer_status": status or False,
-                                "buffer_error": error or False,
-                            }
-                        )
-                        post_account._buffer_finish_attempt(attempt_id, "confirmed")
-                    else:
+                    if status == "error":
+                        post_account.write({"remote_ref": remote_ref})
                         post_account._register_publish_refused(
-                            self.env._(
-                                "Buffer did not return a post ID. The publication "
-                                "was not confirmed."
+                            error
+                            or self.env._(
+                                "Buffer accepted the post but reported a "
+                                "delivery error."
                             )
                         )
-                        post_account._buffer_finish_attempt(attempt_id, "abandoned")
+                    else:
+                        post_account._register_publish_success(
+                            remote_ref, post_url, {}, False
+                        )
+                    post_account.write(
+                        {
+                            "buffer_status": status or False,
+                            "buffer_error": error or False,
+                            "buffer_sent_at": (
+                                post_account.account_id._buffer_parse_datetime(
+                                    sent_at
+                                )
+                                or False
+                            ),
+                        }
+                    )
+                    post_account._buffer_finish_attempt(attempt_id, "confirmed")
         return res
 
     def _register_publish_refused(self, message):

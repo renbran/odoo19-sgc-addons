@@ -43,3 +43,20 @@ class BufferPublishAttempt(models.Model):
         required=True,
         index=True,
     )
+
+    def init(self):
+        """Allow only one pending attempt per post and account.
+
+        This is the atomic claim behind the duplicate-prevention guarantee:
+        two publishers that both miss the pending attempt cannot both insert
+        a marker, because the second insert waits for the first commit and
+        then fails on the partial unique index.
+        """
+        self.env.cr.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS
+                buffer_publish_attempt_pending_uniq
+            ON buffer_publish_attempt (post_id, account_id)
+            WHERE state = 'pending'
+            """
+        )

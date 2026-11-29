@@ -4,9 +4,10 @@
 from datetime import timedelta, timezone
 from unittest.mock import patch
 
+import psycopg2
 import requests
 
-from odoo import fields
+from odoo import api, fields
 from odoo.exceptions import UserError
 from odoo.fields import Command
 from odoo.tests.common import tagged
@@ -91,14 +92,23 @@ class TestBufferPost(BufferCommon):
         self.assertIn("Text is too long", line.failed_description)
         self.assertEqual(post.state, "draft")
 
-    def test_missing_post_id_marks_line_failed(self):
+    def test_missing_post_id_is_ambiguous(self):
         post = self.create_buffer_post()
         self.answer_buffer({"data": {"createPost": {"post": {}}}})
         post._action_create_post_account()
-        self.assertEqual(post.post_account_ids.state, "failed")
-        self.assertIn(
-            "Buffer did not return a post ID",
-            post.post_account_ids.failed_description,
+        line = post.post_account_ids
+        self.assertEqual(line.state, "failed")
+        self.assertTrue(line.buffer_outcome_unknown)
+        self.assertIn("may have been created", line.failed_description)
+        self.assertEqual(
+            self.committed_attempt_count(
+                [
+                    ("post_id", "=", post.id),
+                    ("account_id", "=", line.account_id.id),
+                    ("state", "=", "pending"),
+                ]
+            ),
+            1,
         )
 
     @mute_logger(BASE_PUBLISH_LOGGER)
@@ -297,3 +307,47 @@ class TestBufferPost(BufferCommon):
         line._buffer_refresh_status()
         self.assertEqual(line.buffer_status, "sent")
         self.assertTrue(line.buffer_sent_at)
+    def test_immediate_sent_records_sent_at(self):
+        post = self.create_buffer_post()
+        self.answer_buffer(
+            {
+                "data": {
+                    "createPost": {
+                        "post": {
+                            "id": "post-sent",
+                            "status": "sent",
+                            "sentAt": "2026-11-29T15:30:18.704Z",
+                        }
+                    }
+                }
+            }
+        )
+        post._action_create_post_account()
+        line = post.post_account_ids
+        self.assertEqual(line.buffer_status, "sent")
+        self.assertTrue(line.buffer_sent_at)
+
+    def test_status_cron_ignores_non_buffer_publications(self):
+        self.social_post_account_id.write(
+            {"remote_ref": "native-1", "state": "posted"}
+        )
+        self.env["social.post.account"]._buffer_refresh_status_cron()
+        self.mock_buffer_request.assert_not_called()
+
+    def test_only_one_pending_attempt_per_publication(self):
+        post = self.create_buffer_post()
+        record = {
+            "post_id": post.id,
+            "account_id": self.buffer_social_account.id,
+            "channel_id": self.buffer_social_account.buffer_channel_id,
+            "message": post.message,
+        }
+        with self.env.registry.cursor() as cr:
+            env = api.Environment(cr, self.env.uid, {})
+            env["buffer.publish.attempt"].sudo().create(record)
+            cr.commit()
+        with self.assertRaises(psycopg2.errors.UniqueViolation):
+            with self.env.registry.cursor() as cr:
+                env = api.Environment(cr, self.env.uid, {})
+                env["buffer.publish.attempt"].sudo().create(record)
+                cr.commit()

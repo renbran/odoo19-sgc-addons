@@ -2,12 +2,12 @@
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 import json
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 from odoo import fields, models
 from odoo.exceptions import UserError
 
-from ..exceptions import BufferMutationError
+from ..exceptions import BufferAmbiguousError, BufferMutationError
 
 _BUFFER_CREATE_POST_MUTATION = """
 mutation BufferCreatePost($input: CreatePostInput!) {
@@ -114,10 +114,10 @@ class SocialAccount(models.Model):
     def _buffer_create_post(self, message, due_at=None, image_url=None):
         """Create a Buffer post.
 
-        :return: ``(remote_ref, public_url, status, error_message)``. The
-            status and the error are what Buffer reported for the new post,
-            so the caller can tell a post that Buffer accepted from one it
-            accepted and then failed to deliver.
+        :return: ``(remote_ref, public_url, status, error_message, sent_at)``.
+            The status, the error and the sent time are what Buffer reported
+            for the new post, so the caller can tell a post that Buffer
+            accepted from one it accepted and then failed to deliver.
         :rtype: tuple
         """
         self.ensure_one()
@@ -161,13 +161,29 @@ class SocialAccount(models.Model):
             )
         post_id = post.get("id")
         if not post_id:
-            return False, False, False, False
+            raise BufferAmbiguousError(
+                self.env._(
+                    "Buffer accepted the request without returning a post ID, "
+                    "so the post may have been created. Check Buffer before "
+                    "retrying."
+                )
+            )
         return (
             str(post_id),
             post.get("externalLink") or False,
             post.get("status") or False,
             self._buffer_error_message(post.get("error")),
+            post.get("sentAt") or False,
         )
+
+    def _buffer_parse_datetime(self, value):
+        """Parse a Buffer ISO datetime into Odoo's naive UTC format."""
+        if not value:
+            return False
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        return parsed
 
     def _buffer_get_post(self, post_id):
         """Read one Buffer post back, including its delivery status."""
