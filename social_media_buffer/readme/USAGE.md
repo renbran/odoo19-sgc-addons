@@ -12,7 +12,10 @@ Buffer accounts.
 A successful call stores Buffer's post ID as the publication remote reference
 and its `externalLink`, when Buffer already provides one. In this publishing
 flow, **Posted** means Buffer accepted the post; queued and custom-scheduled
-posts can still be awaiting delivery by Buffer.
+posts can still be awaiting delivery by Buffer. A 15-minute cron reads the
+delivery status back from Buffer and records `sentAt`; a delivery error moves
+the publication to **Failed** with Buffer's reason instead of leaving it
+marked as posted.
 
 A typed Buffer `MutationError` or a response without a post ID fails only the
 affected publication. HTTP throttling, GraphQL errors, validation failures, and

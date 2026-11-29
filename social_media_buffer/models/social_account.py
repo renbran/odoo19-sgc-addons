@@ -31,6 +31,25 @@ mutation BufferCreatePost($input: CreatePostInput!) {
 }
 """
 
+_BUFFER_POST_QUERY = """
+query BufferPost($id: PostId!) {
+  post(input: { id: $id }) {
+    id
+    status
+    sentAt
+    externalLink
+    error {
+      message
+      rawError
+    }
+    assets {
+      source
+      mimeType
+    }
+  }
+}
+"""
+
 _BUFFER_RECENT_POSTS_QUERY = """
 query BufferRecentPosts {
   posts(first: 20, input: {
@@ -149,6 +168,13 @@ class SocialAccount(models.Model):
             post.get("status") or False,
             self._buffer_error_message(post.get("error")),
         )
+
+    def _buffer_get_post(self, post_id):
+        """Read one Buffer post back, including its delivery status."""
+        data = self.buffer_account_id._buffer_graphql(
+            _BUFFER_POST_QUERY, {"id": post_id}
+        )
+        return data.get("post") or {}
 
     def _buffer_error_message(self, error):
         """Flatten the ``PostPublishingError`` payload into plain text."""

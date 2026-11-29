@@ -1,10 +1,16 @@
 # Copyright 2026 Park Group
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
+import logging
+from datetime import datetime, timezone
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError
+from odoo.tools import plaintext2html
 
 from ..exceptions import BufferAmbiguousError, BufferMutationError
+
+_logger = logging.getLogger(__name__)
 
 
 class SocialPostAccount(models.Model):
@@ -21,6 +27,11 @@ class SocialPostAccount(models.Model):
         copy=False,
         readonly=True,
         help="Delivery error Buffer reported for this publication, if any.",
+    )
+    buffer_sent_at = fields.Datetime(
+        copy=False,
+        readonly=True,
+        help="When Buffer reported the publication as sent.",
     )
     buffer_outcome_unknown = fields.Boolean(
         copy=False,
@@ -65,9 +76,36 @@ class SocialPostAccount(models.Model):
         )
 
     def _buffer_finish_attempt(self, attempt_id, state):
-        attempt = self.env["buffer.publish.attempt"].sudo().browse(attempt_id)
-        if attempt.exists():
-            attempt.write({"state": state})
+        """Close the attempt marker only once the main transaction commits.
+
+        The marker was written on its own cursor so it survives a crash. A
+        ``confirmed`` or ``abandoned`` state written in the main transaction
+        would be invisible to that cursor and would disappear on rollback,
+        which is exactly the case the marker protects. The post-commit hook
+        runs only when the publication really committed; a rollback leaves
+        the marker pending for reconciliation.
+        """
+        registry = self.pool
+        uid = self.env.uid
+
+        def _finish():
+            try:
+                with registry.cursor() as cr:
+                    env = api.Environment(cr, uid, {})
+                    attempt = env["buffer.publish.attempt"].sudo().browse(
+                        attempt_id
+                    )
+                    if attempt.exists():
+                        attempt.write({"state": state})
+                    cr.commit()
+            except Exception:  # noqa: BLE001 - must not break the commit path
+                _logger.exception(
+                    "Could not close the Buffer attempt %s as %s",
+                    attempt_id,
+                    state,
+                )
+
+        self.env.cr.postcommit.add(_finish)
 
     def _buffer_register_recovered(self, node):
         """Store a post found on Buffer after an ambiguous attempt."""
@@ -97,6 +135,64 @@ class SocialPostAccount(models.Model):
                 "buffer_attempted_at": False,
             }
         )
+
+    def _buffer_refresh_status(self):
+        """Read the delivery status of published Buffer posts back.
+
+        A ``shareNow`` call returns as soon as Buffer accepts the post, which
+        can be before the social network confirms it. The publication is
+        marked posted at that point; this refresh closes the gap by reading
+        ``status``, ``sentAt`` and the delivery error back from Buffer. A
+        delivery error moves the line from posted to failed with the reason
+        on it, instead of leaving a green publication that never went out.
+        """
+        for line in self.filtered("remote_ref"):
+            if line.buffer_status == "sent":
+                continue
+            node = line.account_id._buffer_get_post(line.remote_ref)
+            if not node:
+                continue
+            status = node.get("status") or False
+            error = line.account_id._buffer_error_message(node.get("error"))
+            values = {
+                "buffer_status": status or False,
+                "buffer_error": error or False,
+            }
+            sent_at = node.get("sentAt")
+            if sent_at:
+                sent_date = datetime.fromisoformat(sent_at.replace("Z", "+00:00"))
+                if sent_date:
+                    if sent_date.tzinfo:
+                        sent_date = sent_date.astimezone(timezone.utc).replace(
+                            tzinfo=None
+                        )
+                    values["buffer_sent_at"] = sent_date
+            line.write(values)
+            if status == "error" and line.state == "posted":
+                line.write(
+                    {
+                        "state": "failed",
+                        "failed_description": plaintext2html(
+                            error
+                            or self.env._(
+                                "Buffer reported a delivery error for this post."
+                            )
+                        ),
+                    }
+                )
+
+    @api.model
+    def _buffer_refresh_status_cron(self):
+        lines = self.sudo().search(
+            [
+                ("remote_ref", "!=", False),
+                ("state", "in", ("posted", "failed")),
+            ],
+            limit=200,
+        )
+        lines.filtered(
+            lambda line: line.buffer_status not in ("sent", "error")
+        )._buffer_refresh_status()
 
     def _action_post(self, post_id):
         res = super()._action_post(post_id)

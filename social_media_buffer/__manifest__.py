@@ -4,7 +4,7 @@
 {
     "name": "Social Media Buffer",
     "summary": "Publish and schedule social posts through Buffer",
-    "version": "19.0.1.3.0",
+    "version": "19.0.1.4.0",
     "category": "Social Network",
     "development_status": "Beta",
     "license": "AGPL-3",
@@ -16,6 +16,7 @@
     "data": [
         "security/ir.model.access.csv",
         "data/social_media_data.xml",
+        "data/ir_cron_data.xml",
         "views/buffer_account_views.xml",
         "views/social_account_views.xml",
         "views/social_post_views.xml",

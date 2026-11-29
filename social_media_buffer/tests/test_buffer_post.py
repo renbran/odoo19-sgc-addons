@@ -268,3 +268,32 @@ class TestBufferPost(BufferCommon):
         post._action_create_post_account()
         with self.assertRaises(UserError):
             post.write({"buffer_image_url": "https://example.com/other.jpg"})
+    def test_delivery_status_is_refreshed_from_buffer(self):
+        post = self.create_buffer_post()
+        self.answer_buffer(
+            {
+                "data": {
+                    "createPost": {
+                        "post": {"id": "post-status", "status": "sending"}
+                    }
+                }
+            }
+        )
+        post._action_create_post_account()
+        line = post.post_account_ids
+        self.assertEqual(line.buffer_status, "sending")
+        self.answer_buffer(
+            {
+                "data": {
+                    "post": {
+                        "id": "post-status",
+                        "status": "sent",
+                        "sentAt": "2026-11-29T15:30:18.704Z",
+                        "externalLink": "https://social.example/post-status",
+                    }
+                }
+            }
+        )
+        line._buffer_refresh_status()
+        self.assertEqual(line.buffer_status, "sent")
+        self.assertTrue(line.buffer_sent_at)

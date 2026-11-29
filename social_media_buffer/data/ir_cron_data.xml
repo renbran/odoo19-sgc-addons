@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Park Group
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record id="ir_cron_buffer_refresh_status" model="ir.cron">
+        <field name="name">Buffer: refresh publication delivery status</field>
+        <field name="model_id" ref="social_media_base.model_social_post_account" />
+        <field name="state">code</field>
+        <field name="code">model._buffer_refresh_status_cron()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+        <field name="active">True</field>
+    </record>
+</odoo>
