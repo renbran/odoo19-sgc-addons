@@ -1,4 +1,4 @@
-# Copyright 2026 Park Group
+﻿# Copyright 2026 Park Group
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 from odoo import models
@@ -17,15 +17,16 @@ class SocialPostAccount(models.Model):
         if any(account.media_type == "buffer" for account in post_id.account_ids):
             post_accounts = post_id._filter_by_media_types(["buffer"])
             images, videos = post_id._medias_for_publication()
+            image_url = (post_id.buffer_image_url or "").strip()
             for post_account in post_accounts:
                 with post_account._publish_guard():
                     post_account._check_publishable()
-                    if images or videos:
+                    if videos or (images and not image_url):
                         raise UserError(
                             self.env._(
-                                "Buffer media requires a public URL. Image and "
-                                "video attachments are not supported in phase 1; "
-                                "remove them from this Buffer post."
+                                "Buffer media requires a public image URL. "
+                                "Set Buffer Image URL on the post, or remove "
+                                "the image/video attachments."
                             )
                         )
                     try:
@@ -33,6 +34,7 @@ class SocialPostAccount(models.Model):
                             post_account.account_id._buffer_create_post,
                             message=post_account.message,
                             due_at=post_id.send_post_date,
+                            image_url=image_url or None,
                         )
                     except BufferMutationError as error:
                         post_account._register_publish_refused(str(error))
@@ -49,3 +51,4 @@ class SocialPostAccount(models.Model):
                             )
                         )
         return res
+

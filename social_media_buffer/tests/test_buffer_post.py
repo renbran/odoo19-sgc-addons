@@ -1,4 +1,4 @@
-# Copyright 2026 Park Group
+﻿# Copyright 2026 Park Group
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 from datetime import timedelta, timezone
@@ -55,7 +55,7 @@ class TestBufferPost(BufferCommon):
                 "text": "Hello from Odoo",
                 "channelId": "channel-1",
                 "schedulingType": "automatic",
-                "mode": "addToQueue",
+                "mode": "shareNow",
             },
         )
 
@@ -111,7 +111,28 @@ class TestBufferPost(BufferCommon):
         post._action_create_post_account()
         self.assertEqual(post.post_account_ids.state, "failed")
         self.assertIn(
-            "Buffer media requires a public URL",
+            "Buffer media requires a public image URL",
             post.post_account_ids.failed_description,
         )
         self.mock_buffer_request.assert_not_called()
+    def test_image_url_is_sent_as_buffer_asset(self):
+        post = self.create_buffer_post(
+            buffer_image_url="https://res.cloudinary.com/demo/image/upload/sample.jpg"
+        )
+        self.answer_buffer({"data": {"createPost": {"post": {"id": "post-image"}}}})
+        post._action_create_post_account()
+        post_input = self.mock_buffer_request.call_args.kwargs["json"]["variables"][
+            "input"
+        ]
+        self.assertEqual(
+            post_input["assets"],
+            [
+                {
+                    "image": {
+                        "url": "https://res.cloudinary.com/demo/image/upload/sample.jpg"
+                    }
+                }
+            ],
+        )
+        self.assertEqual(post.post_account_ids.state, "posted")
+

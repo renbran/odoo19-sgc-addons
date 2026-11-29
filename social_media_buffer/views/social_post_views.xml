@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<!-- Copyright 2026 Park Group
+     License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl). -->
+<odoo>
+    <record id="social_post_view_form_inherit_buffer" model="ir.ui.view">
+        <field name="name">social.post.view.form.inherit.buffer</field>
+        <field name="model">social.post</field>
+        <field name="inherit_id" ref="social_media_base.social_post_view_form" />
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='image_ids']" position="after">
+                <field
+                    name="buffer_image_url"
+                    placeholder="https://res.cloudinary.com/.../image.jpg"
+                    readonly="state not in ('draft', 'planned') or content_locked"
+                />
+            </xpath>
+        </field>
+    </record>
+</odoo>

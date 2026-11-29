@@ -2,7 +2,7 @@ After importing channels, create a Social Media post and select one or more
 Buffer accounts.
 
 - **Post now** creates the Buffer post with `schedulingType: automatic` and
-  `mode: addToQueue`, so Buffer chooses the next queue slot.
+  `mode: shareNow`, so Buffer publishes immediately.
 - **Schedule** creates it with `mode: customScheduled` and sends Odoo's schedule
   date as a UTC ISO 8601 `dueAt` value.
 

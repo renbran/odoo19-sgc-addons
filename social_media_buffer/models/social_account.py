@@ -1,4 +1,4 @@
-# Copyright 2026 Park Group
+﻿# Copyright 2026 Park Group
 # License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl).
 
 from datetime import timezone
@@ -54,7 +54,7 @@ class SocialAccount(models.Model):
             return True
         return super()._detects_pending_posts()
 
-    def _buffer_create_post(self, message, due_at=None):
+    def _buffer_create_post(self, message, due_at=None, image_url=None):
         """Create a Buffer post and return its ID and public URL, if known."""
         self.ensure_one()
         if self.media_type != "buffer":
@@ -72,6 +72,8 @@ class SocialAccount(models.Model):
             "schedulingType": "automatic",
             "mode": "customScheduled" if due_at else "shareNow",
         }
+        if image_url:
+            post_input["assets"] = [{"image": {"url": image_url}}]
         if due_at:
             due_date = fields.Datetime.to_datetime(due_at)
             if due_date.tzinfo is None:
@@ -96,3 +98,4 @@ class SocialAccount(models.Model):
         if not post_id:
             return False, False
         return str(post_id), post.get("externalLink") or False
+
