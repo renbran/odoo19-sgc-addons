@@ -66,15 +66,16 @@ class SocialAccount(models.Model):
                     "before publishing."
                 )
             )
+        share_now = self.buffer_account_id.buffer_use_share_now
         post_input = {
             "text": message or "",
             "channelId": self.buffer_channel_id,
             "schedulingType": "automatic",
-            "mode": "customScheduled" if due_at else "shareNow",
+            "mode": "shareNow" if share_now or not due_at else "customScheduled",
         }
         if image_url:
             post_input["assets"] = [{"image": {"url": image_url}}]
-        if due_at:
+        if due_at and not share_now:
             due_date = fields.Datetime.to_datetime(due_at)
             if due_date.tzinfo is None:
                 due_date = due_date.replace(tzinfo=timezone.utc)

@@ -115,6 +115,7 @@ class TestBufferPost(BufferCommon):
             post.post_account_ids.failed_description,
         )
         self.mock_buffer_request.assert_not_called()
+
     def test_image_url_is_sent_as_buffer_asset(self):
         post = self.create_buffer_post(
             buffer_image_url="https://res.cloudinary.com/demo/image/upload/sample.jpg"
@@ -134,4 +135,19 @@ class TestBufferPost(BufferCommon):
                 }
             ],
         )
+        self.assertEqual(post.post_account_ids.state, "posted")
+
+    def test_share_now_mode_ignores_due_at(self):
+        self.buffer_account.buffer_use_share_now = True
+        post = self.create_buffer_post(
+            send_post="schedule",
+            send_post_date=fields.Datetime.now() + timedelta(hours=2),
+        )
+        self.answer_buffer({"data": {"createPost": {"post": {"id": "post-now"}}}})
+        post._action_create_post_account()
+        post_input = self.mock_buffer_request.call_args.kwargs["json"]["variables"][
+            "input"
+        ]
+        self.assertEqual(post_input["mode"], "shareNow")
+        self.assertNotIn("dueAt", post_input)
         self.assertEqual(post.post_account_ids.state, "posted")

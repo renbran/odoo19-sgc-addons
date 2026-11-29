@@ -34,6 +34,7 @@
                         <group>
                             <field name="api_key" password="1" />
                             <field name="organization_id" />
+                            <field name="buffer_use_share_now" />
                         </group>
                         <group>
                             <field name="active" invisible="1" />

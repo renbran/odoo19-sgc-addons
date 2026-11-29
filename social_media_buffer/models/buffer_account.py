@@ -46,6 +46,12 @@ class BufferAccount(models.Model):
         "to import the channels of every organization available to the API key.",
     )
     active = fields.Boolean(default=True)
+    buffer_use_share_now = fields.Boolean(
+        string="Publish immediately from Odoo",
+        help="Use Buffer shareNow when Odoo publishes a scheduled post. "
+        "Odoo remains the scheduler and the Buffer scheduled-post limit "
+        "does not apply.",
+    )
     color = fields.Integer()
     image_1920 = fields.Image()
 
