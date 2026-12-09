@@ -2487,4 +2487,21 @@
     <field name="is_published">True</field>
 </record>
 
+
+    <!-- ═══ POLICY PAGE ═══ -->
+    <record id="sgctech_policy_page" model="website.page">
+        <field name="name">SGC TECH AI — Privacy Policy</field>
+        <field name="url">/policy</field>
+        <field name="view_id" ref="sgctech_policy"/>
+        <field name="is_published">True</field>
+    </record>
+
+    <!-- ═══ SERVICE PAGE ═══ -->
+    <record id="sgctech_service_page" model="website.page">
+        <field name="name">SGC TECH AI — Terms of Service</field>
+        <field name="url">/service</field>
+        <field name="view_id" ref="sgctech_service"/>
+        <field name="is_published">True</field>
+    </record>
+
 </odoo>
