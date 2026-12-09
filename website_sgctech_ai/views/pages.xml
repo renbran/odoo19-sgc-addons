@@ -2504,4 +2504,185 @@
         <field name="is_published">True</field>
     </record>
 
+
+<!-- ═══ POLICY TEMPLATE (Google verification for authentication) ═══ -->
+<template id="sgctech_policy" name="SGC TECH AI — Privacy Policy">
+    <t t-set="title">SGC TECH AI — Privacy Policy | Google Verification for Authentication</t>
+    <t t-set="meta_description">Privacy Policy explaining Google verification and authentication for SGC TECH AI user OUATH. Data collection, processing, and sharing.</t>
+    <t t-call="website.layout">
+        <div id="wrap" class="sgc-main-wrap oe_structure">
+            <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://sgctech.ai/"},
+                    {"@type": "ListItem", "position": 2, "name": "Privacy Policy", "item": "https://sgctech.ai/policy"}
+                ]
+            }
+            </script>
+
+            <!-- ▸▸▸  HERO ═══ -->
+            <section class="sgc-page-hero">
+                <div class="container" style="position:relative;z-index:10;">
+                    <div class="row justify-content-center text-center">
+                        <div class="col-lg-8">
+                            <nav class="sgc-breadcrumb justify-content-center sgc-reveal" aria-label="breadcrumb">
+                                <a href="/">Home</a>
+                                <span class="sgc-breadcrumb-sep">/</span>
+                                <span>Privacy Policy</span>
+                            </nav>
+                            <div class="sgc-story-tag mx-auto sgc-reveal">
+                                <span>🔒</span> Privacy Policy · Google Verification for Authentication
+                            </div>
+                            <h1 class="sgc-page-title sgc-reveal">
+                                Privacy Policy for <span class="sgc-gradient-text">Google Verification &amp; Authentication</span>
+                            </h1>
+                            <p class="sgc-page-subtitle mx-auto sgc-reveal">
+                                For user OUATH and all users of the SGC TECH AI platform, this policy explains how
+                                Google verification works, what data is collected during authentication, and how
+                                that data is protected.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ▸▸▸  POLICY SECTIONS ═══ -->
+            <section class="sgc-section sgc-grid-bg">
+                <div class="container">
+                    <div class="sgc-section-header sgc-reveal">
+                        <span class="sgc-label">POLICY</span>
+                        <h2>Content</h2>
+                        <p>What this policy covers for user OUATH and every authentication flow.</p>
+                    </div>
+                    <div class="sgc-pricing-grid sgc-stagger">
+                        <div class="sgc-pricing-card sgc-reveal">
+                            <div class="sgc-pricing-tier">Google Account Verification</div>
+                            <div class="sgc-pricing-features">
+                                <li>When user OUATH signs in with a Google account, the platform verifies the identity through Google's secure OAuth flow.</li>
+                                <li>We receive the verified email address and the Google account profile (name, avatar) from Google.</li>
+                                <li>We do not receive, store, or share Google's OAuth access/refresh tokens unless strictly required for the authentication service.</li>
+                            </div>
+                        </div>
+                        <div class="sgc-pricing-card sgc-reveal">
+                            <div class="sgc-pricing-tier">Authentication Data</div>
+                            <div class="sgc-pricing-features">
+                                <li>Information collected at login: email, display name, profile picture.</li>
+                                <li>Authentication records: login timestamps, IP address, device/browser fingerprints (anonymised where possible).</li>
+                                <li>Password-based accounts are never stored for Google-authenticated users.</li>
+                            </div>
+                        </div>
+                        <div class="sgc-pricing-card sgc-reveal">
+                            <div class="sgc-pricing-tier">Data Sharing &amp; Protection</div>
+                            <div class="sgc-pricing-features">
+                                <li>We do not sell or rent user data.</li>
+                                <li>Data is used only to provide the authentication service and platform functionality.</li>
+                                <li>Data is stored on servers in the UAE with appropriate access controls.</li>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="sgc-cta-section">
+                        <div class="container">
+                            <div class="sgc-cta-inner sgc-reveal">
+                                <span class="sgc-label">QUESTIONS</span>
+                                <h2>Questions about this policy?</h2>
+                                <p>Contact us at hello@sgctech.ai for privacy inquiries for user OUATH.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </t>
+</template>
+
+<!-- ═══ SERVICE TEMPLATE (Google verification for authentication) ═══ -->
+<template id="sgctech_service" name="SGC TECH AI — Terms of Service">
+    <t t-set="title">SGC TECH AI — Terms of Service | Google Verification for Authentication</t>
+    <t t-set="meta_description">Terms of Service for the SGC TECH AI platform, covering Google verification and authentication for user OUATH.</t>
+    <t t-call="website.layout">
+        <div id="wrap" class="sgc-main-wrap oe_structure">
+            <script type="application/ld+json">
+            {
+                "@context": "https://schema.org",
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "Home", "item": "https://sgctech.ai/"},
+                    {"@type": "ListItem", "position": 2, "name": "Terms of Service", "item": "https://sgctech.ai/service"}
+                ]
+            }
+            </script>
+
+            <!-- ▸▸▸  HERO ═══ -->
+            <section class="sgc-page-hero">
+                <div class="container" style="position:relative;z-index:10;">
+                    <div class="row justify-content-center text-center">
+                        <div class="col-lg-8">
+                            <nav class="sgc-breadcrumb justify-content-center sgc-reveal" aria-label="breadcrumb">
+                                <a href="/">Home</a>
+                                <span class="sgc-breadcrumb-sep">/</span>
+                                <span>Terms of Service</span>
+                            </nav>
+                            <div class="sgc-story-tag mx-auto sgc-reveal">
+                                <span>📜</span> Terms of Service · Google Verification for Authentication
+                            </div>
+                            <h1 class="sgc-page-title sgc-reveal">
+                                Terms of Service for <span class="sgc-gradient-text">Google Verification &amp; Authentication</span>
+                            </h1>
+                            <p class="sgc-page-subtitle mx-auto sgc-reveal">
+                                For user OUATH and all users, these terms govern the use of the SGC TECH AI platform
+                                including the Google verification and authentication service.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ▸▸▸  SERVICE TERMS ═══ -->
+            <section class="sgc-section sgc-grid-bg">
+                <div class="container">
+                    <div class="sgc-section-header sgc-reveal">
+                        <span class="sgc-label">TERMS</span>
+                        <h2>Key Terms</h2>
+                        <p>Service conditions applying to user OUATH and all authenticated users.</p>
+                    </div>
+                    <div class="sgc-pricing-grid sgc-stagger">
+                        <div class="sgc-pricing-card sgc-reveal">
+                            <div class="sgc-pricing-tier">Use of Google Verification</div>
+                            <div class="sgc-pricing-features">
+                                <li>User OUATH may sign in via Google verification for authentication.</li>
+                                <li>By using the platform, the user agrees these terms apply.</li>
+                            </div>
+                        </div>
+                        <div class="sgc-pricing-card sgc-reveal">
+                            <div class="sgc-pricing-tier">Accounts &amp; Data</div>
+                            <div class="sgc-pricing-features">
+                                <li>Account data is governed by the Privacy Policy.</li>
+                                <li>We may suspend accounts that violate these terms.</li>
+                            </div>
+                        </div>
+                        <div class="sgc-pricing-card sgc-reveal">
+                            <div class="sgc-pricing-tier">Acceptable Use</div>
+                            <div class="sgc-pricing-features">
+                                <li>No unlawful use, no abuse of the authentication service.</li>
+                                <li>User is responsible for activity under their Google account.</li>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="sgc-cta-section">
+                        <div class="container">
+                            <div class="sgc-cta-inner sgc-reveal">
+                                <span class="sgc-label">CONTACT</span>
+                                <h2>Questions about these terms?</h2>
+                                <p>Contact us at hello@sgctech.ai.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </t>
+</template>
+
 </odoo>
