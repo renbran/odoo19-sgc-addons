@@ -2487,26 +2487,8 @@
     <field name="is_published">True</field>
 </record>
 
-
-    <!-- ═══ POLICY PAGE ═══ -->
-    <record id="sgctech_policy_page" model="website.page">
-        <field name="name">SGC TECH AI — Privacy Policy</field>
-        <field name="url">/policy</field>
-        <field name="view_id" ref="sgctech_policy"/>
-        <field name="is_published">True</field>
-    </record>
-
-    <!-- ═══ SERVICE PAGE ═══ -->
-    <record id="sgctech_service_page" model="website.page">
-        <field name="name">SGC TECH AI — Terms of Service</field>
-        <field name="url">/service</field>
-        <field name="view_id" ref="sgctech_service"/>
-        <field name="is_published">True</field>
-    </record>
-
-
-<!-- ═══ POLICY TEMPLATE (Google verification for authentication) ═══ -->
-<template id="sgctech_policy" name="SGC TECH AI — Privacy Policy">
+    <!-- POLICY PAGE (Google verification for authentication) -->
+    <template id="sgctech_policy" name="SGC TECH AI — Privacy Policy">
     <t t-set="title">SGC TECH AI — Privacy Policy | Google Verification for Authentication</t>
     <t t-set="meta_description">Privacy Policy explaining Google verification and authentication for SGC TECH AI user OUATH. Data collection, processing, and sharing.</t>
     <t t-call="website.layout">
@@ -2597,8 +2579,8 @@
     </t>
 </template>
 
-<!-- ═══ SERVICE TEMPLATE (Google verification for authentication) ═══ -->
-<template id="sgctech_service" name="SGC TECH AI — Terms of Service">
+    <!-- SERVICE PAGE (Google verification for authentication) -->
+    <template id="sgctech_service" name="SGC TECH AI — Terms of Service">
     <t t-set="title">SGC TECH AI — Terms of Service | Google Verification for Authentication</t>
     <t t-set="meta_description">Terms of Service for the SGC TECH AI platform, covering Google verification and authentication for user OUATH.</t>
     <t t-call="website.layout">
@@ -2684,6 +2666,37 @@
         </div>
     </t>
 </template>
+
+    <!-- POLICY PAGE RECORD -->
+    <record id="sgctech_policy_page" model="website.page">
+        <field name="name">SGC TECH AI — Privacy Policy</field>
+        <field name="url">/policy</field>
+        <field name="view_id" ref="sgctech_policy"/>
+        <field name="is_published">True</field>
+    </record>
+
+    <!-- SERVICE PAGE RECORD -->
+    <record id="sgctech_service_page" model="website.page">
+        <field name="name">SGC TECH AI — Terms of Service</field>
+        <field name="url">/service</field>
+        <field name="view_id" ref="sgctech_service"/>
+        <field name="is_published">True</field>
+    </record>
+
+
+
+    <!-- ═══ POLICY PAGE ═══ -->
+    
+
+    <!-- ═══ SERVICE PAGE ═══ -->
+    
+
+
+<!-- ═══ POLICY TEMPLATE (Google verification for authentication) ═══ -->
+
+
+<!-- ═══ SERVICE TEMPLATE (Google verification for authentication) ═══ -->
+
 
 
 <!-- ═══ POLICY TEMPLATE (Google verification for authentication) ═══ -->
