@@ -151,9 +151,12 @@ class CrmLead(models.Model):
         aggregator='avg',
         help='Score based on engagement level (0-100)',
     )
-    ai_enrichment_report = fields.Text(
+    ai_enrichment_report = fields.Html(
         string='AI Enrichment Report',
         readonly=True,
+        sanitize=True,
+        sanitize_attributes=False,
+        strip_classes=False,
     )
     ai_analysis_summary = fields.Text(
         string='AI Analysis Summary',
@@ -225,6 +228,94 @@ class CrmLead(models.Model):
         string='Executive Summary', compute='_compute_ai_executive_summary_html', readonly=True)
     ai_evidence_html = fields.Html(
         string='Evidence', compute='_compute_ai_evidence_html', readonly=True)
+
+    # ------------------------------------------------------------------
+    # Custom lead data. DO NOT REMOVE: deleting a definition here makes the
+    # next upgrade drop the column and its data (happened 2026-11-23).
+    # Also used by sgc_crm_lead_dedup, sgc_crm_outreach_popup, sgc_crm_ai_compat.
+    # ------------------------------------------------------------------
+    # Apollo/Abstract enrichment data fields
+    x_apollo_enrichment_status = fields.Selection([
+        ('pending', 'Pending'),
+        ('enriched', 'Enriched'),
+        ('failed', 'Failed'),
+    ], string='Apollo Status')
+    x_apollo_last_enriched = fields.Datetime(
+        string='Last Apollo Enrichment', readonly=True)
+    x_enriched_by = fields.Many2one(
+        'res.users', string='Enriched By', readonly=True)
+    x_job_title = fields.Char(string='Job Title')
+    x_seniority = fields.Selection([
+        ('owner', 'Owner'),
+        ('c_suite', 'C-Suite'),
+        ('vp', 'VP / SVP'),
+        ('director', 'Director'),
+        ('manager', 'Manager'),
+        ('senior', 'Senior / IC'),
+        ('entry', 'Entry Level'),
+        ('intern', 'Intern'),
+    ], string='Seniority Level')
+    x_department = fields.Char(string='Department')
+    x_email_verified = fields.Boolean(string='Email Verified')
+    x_person_linkedin = fields.Char(string='LinkedIn Profile')
+    x_mobile_phone = fields.Char(string='Mobile Phone')
+    x_whatsapp = fields.Char(string='WhatsApp')
+    x_company_industry = fields.Char(string='Industry')
+    x_employee_count = fields.Integer(string='Employee Count')
+    x_annual_revenue = fields.Char(string='Annual Revenue')
+    x_funding_total = fields.Float(string='Total Funding (USD)')
+    x_funding_stage = fields.Char(string='Funding Stage')
+    x_tech_stack = fields.Text(string='Tech Stack')
+    x_company_linkedin = fields.Char(string='Company LinkedIn')
+    x_company_twitter = fields.Char(string='Company Twitter')
+    x_scored_by = fields.Many2one(
+        'res.users', string='Scored By', readonly=True)
+    x_assigned_date = fields.Date(
+        string='Assigned Date', readonly=True)
+    x_last_activity_date = fields.Datetime(string='Last Activity Date')
+    x_industry_fit = fields.Selection([
+        ('high', 'High Fit'),
+        ('medium', 'Medium Fit'),
+        ('low', 'Low Fit'),
+        ('unknown', 'Unknown'),
+    ], string='Industry Fit')
+    x_territory = fields.Selection([
+        ('Dubai', 'Dubai'),
+        ('Abu Dhabi', 'Abu Dhabi'),
+        ('Northern Emirates', 'Northern Emirates'),
+        ('International', 'International'),
+    ], string='Territory')
+    x_emirate = fields.Selection([
+        ('Dubai', 'Dubai'),
+        ('Abu Dhabi', 'Abu Dhabi'),
+        ('Sharjah', 'Sharjah'),
+        ('Ajman', 'Ajman'),
+        ('Al Ain', 'Al Ain'),
+        ('Ras Al Khaimah', 'Ras Al Khaimah'),
+        ('Fujairah', 'Fujairah'),
+        ('Umm Al Quwain', 'Umm Al Quwain'),
+    ], string='Emirate')
+    x_contact_authority = fields.Selection([
+        ('c_suite', 'C-Suite / Owner'),
+        ('director', 'Director / VP'),
+        ('manager', 'Manager'),
+        ('ic', 'Individual Contributor'),
+        ('unknown', 'Unknown'),
+    ], string='Contact Authority')
+    x_last_contact_date = fields.Date(string='Last Contact Date')
+    x_days_since_activity = fields.Integer(
+        string='Days Since Activity', readonly=True)
+    x_location_score = fields.Integer(string='Location Score')
+    x_sales_play = fields.Char(
+        string='Sales Play', readonly=True)
+    x_geo_city = fields.Char(
+        string='Geocoded City', readonly=True)
+
+    # BANT fields for call notes
+    x_bant_budget = fields.Text(string='Budget')
+    x_bant_authority = fields.Text(string='Authority')
+    x_bant_need = fields.Text(string='Need')
+    x_bant_timeline = fields.Text(string='Timeline')
 
     @api.depends('ai_probability_score')
     def _compute_ai_score_color(self):
